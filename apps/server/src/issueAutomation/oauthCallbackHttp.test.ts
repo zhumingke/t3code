@@ -44,6 +44,7 @@ it.effect("returns through the HTTP callback and saves the connection only once"
       probeAndListScopes: ({ withClient }) =>
         withClient("fixture.probe", async () => ({ writeActions: [], scopes: visibleScopes })),
       listIssues: () => Effect.succeed({ items: [], page: 1, pageSize: 25, total: 0 }),
+      findIssueByKey: () => Effect.die("unexpected issue lookup"),
       getIssueDetail: () => Effect.die("unexpected issue detail"),
       writeBack: () => Effect.die("unexpected write-back"),
     } satisfies IssuePlatformPlugin;

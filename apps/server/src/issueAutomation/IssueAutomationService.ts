@@ -790,6 +790,7 @@ const make = Effect.gen(function* () {
       return {
         supportsFirstPassQuery: true,
         supportsHistoryQuery: true,
+        supportsIssueKeyLookup: true,
         platforms: plugins.descriptors,
         connectors: connectors.map((connector) => ({
           ...connector,
@@ -3207,10 +3208,23 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const { connector, plugin, credentials } = yield* readConnectorCredentials(
       input.connectorId,
-      input.scopeId,
+      "scopeId" in input ? input.scopeId : undefined,
       undefined,
       input.instanceKey,
     );
+    if ("issueKey" in input) {
+      const issue = yield* plugin.findIssueByKey({ credentials, issueKey: input.issueKey });
+      const issues =
+        issue && connector.scopes.some((scope) => scope.id === issue.scopeId)
+          ? yield* enrichRemoteIssuesWithTasks(
+              connector,
+              issue.scopeId,
+              [issue],
+              input.supportsPauseStages,
+            )
+          : [];
+      return { issues, total: issues.length, page: 1, pageSize: 1 };
+    }
     const page = yield* plugin.listIssues({
       credentials,
       scopeId: input.scopeId,

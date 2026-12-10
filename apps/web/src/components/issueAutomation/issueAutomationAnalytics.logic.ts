@@ -35,7 +35,6 @@ export const IssueAutomationWorkbenchPrefsSchema = Schema.Struct({
   scopeByConnector: Schema.Record(Schema.String, Schema.String),
   browseType: IssueAutomationBrowseFilter,
   projectByScope: Schema.Record(Schema.String, Schema.String),
-  lastProjectId: Schema.String,
   modelByScope: Schema.Record(Schema.String, Schema.String),
   lastModelKey: Schema.String,
   modelSelectionByScope: Schema.optional(Schema.Record(Schema.String, ModelSelection)),
@@ -57,7 +56,6 @@ export const DEFAULT_WORKBENCH_PREFS: IssueAutomationWorkbenchPrefs = {
   scopeByConnector: {},
   browseType: "unresolved",
   projectByScope: {},
-  lastProjectId: "",
   modelByScope: {},
   lastModelKey: "",
   modeByScope: {},
@@ -111,9 +109,7 @@ export function resolvePersistedTarget(input: {
     ? scopedProject
     : isProjectValid(input.profilePrimaryProjectId)
       ? input.profilePrimaryProjectId
-      : isProjectValid(input.prefs.lastProjectId)
-        ? input.prefs.lastProjectId
-        : (input.validProjectIds[0] ?? "");
+      : "";
 
   const scopedModel = input.scopeKey ? input.prefs.modelByScope[input.scopeKey] : undefined;
   const modelKey = isModelValid(scopedModel)

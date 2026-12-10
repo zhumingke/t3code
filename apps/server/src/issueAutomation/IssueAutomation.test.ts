@@ -674,6 +674,7 @@ it.effect("handles diagnosis retries, repair review and write-back, and Feishu n
       },
       downloadAttachment: ({ issueKey, maxBytes }) =>
         Effect.succeed((maxBytes ?? 0) - (issueKey === "budget-short" ? 1 : 0)),
+      findIssueByKey: ({ issueKey }) => Effect.succeed({ ...detail, key: issueKey }),
       getIssueDetail: ({ issueKey }) => {
         if (issueKey.startsWith("budget-"))
           return Effect.succeed({
@@ -1830,6 +1831,12 @@ it.effect("handles diagnosis retries, repair review and write-back, and Feishu n
       ] as const) {
         const remoteInput = { connectorId: connector.id, scopeId: scope.id, ...capability };
         const list = yield* service.listRemoteIssues(remoteInput);
+        const located = yield* service.listRemoteIssues({
+          connectorId: connector.id,
+          issueKey: "2851",
+          ...capability,
+        });
+        expect(located.issues[0]).toMatchObject({ scopeId: scope.id, latestStage: expectedStage });
         const scan = yield* service.scanProfileIssues({ profileId: pauseRule.id, ...capability });
         const detail = yield* service.getRemoteIssueDetail({ ...remoteInput, issueKey: "2851" });
         expect

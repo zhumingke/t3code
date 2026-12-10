@@ -11,7 +11,10 @@ import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 test(
   "Selecting a ZenTao product closes the unattended rule menu",
   WEB,
-  async ({ t3, app, screen }) => {
+  async ({ t3, app, browser, screen }) => {
+    await browser.addInitScript(() => {
+      localStorage.setItem("t3code:client-settings:v1", JSON.stringify({ language: "en" }));
+    });
     const connectorId = IssueAutomationConnectorId.make("fake-zentao-product-menu");
     const scopes = Array.from({ length: 7 }, (_, index) => ({
       id: String(index + 1),
@@ -66,6 +69,7 @@ test(
           await expect(filter).toHaveAttribute("aria-expanded", "false");
 
           const repository = screen.getByRole("button", "Default target repository");
+          await expect(repository).toContainText("No linked repository");
           await repository.tap();
           await screen.getByRole("menuitemradio", "target-repo", { exact: true }).tap();
           await expect(repository).toContainText("target-repo");

@@ -419,6 +419,7 @@ export type IssueAutomationFirstPassResult = typeof IssueAutomationFirstPassResu
 export const IssueAutomationStateSnapshot = Schema.Struct({
   supportsFirstPassQuery: Schema.optionalKey(Schema.Boolean),
   supportsHistoryQuery: Schema.optionalKey(Schema.Boolean),
+  supportsIssueKeyLookup: Schema.optionalKey(Schema.Boolean),
   platforms: Schema.Array(IssueAutomationPlatformDescriptor),
   connectors: Schema.Array(IssueAutomationConnector),
   profiles: Schema.Array(IssueAutomationProfile),
@@ -486,16 +487,22 @@ export const IssueAutomationPauseStagesInput = Schema.Struct({
   supportsPauseStages: Schema.optionalKey(Schema.Boolean),
 });
 
-export const IssueAutomationListRemoteIssuesInput = Schema.Struct({
+const issueListConnection = {
   instanceKey: Schema.optionalKey(Schema.String),
   ...IssueAutomationPauseStagesInput.fields,
   connectorId: IssueAutomationConnectorId,
-  scopeId: TrimmedNonEmptyString,
-  browseType: Schema.optional(IssueAutomationBrowseFilter),
-  keyword: Schema.optional(Schema.String),
-  page: Schema.optional(PositiveInt),
-  pageSize: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
-});
+};
+export const IssueAutomationListRemoteIssuesInput = Schema.Union([
+  Schema.Struct({
+    ...issueListConnection,
+    scopeId: TrimmedNonEmptyString,
+    browseType: Schema.optional(IssueAutomationBrowseFilter),
+    keyword: Schema.optional(Schema.String),
+    page: Schema.optional(PositiveInt),
+    pageSize: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+  }),
+  Schema.Struct({ ...issueListConnection, issueKey: TrimmedNonEmptyString }),
+]);
 export type IssueAutomationListRemoteIssuesInput = typeof IssueAutomationListRemoteIssuesInput.Type;
 
 export const IssueAutomationListRemoteIssuesResult = Schema.Struct({

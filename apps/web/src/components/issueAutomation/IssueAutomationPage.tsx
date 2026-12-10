@@ -18,7 +18,6 @@ import type {
   IssueAutomationScanProfileIssuesResult,
   IssueAutomationTask,
   ModelSelection,
-  ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import { issueAutomationWorkbenchTitleZh } from "@t3tools/shared/issueAutomationTitle";
@@ -51,6 +50,8 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  useEffect,
+  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -86,6 +87,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useProjects } from "~/state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { issueAutomationEnvironment, useIssueAutomationLiveState } from "~/state/issueAutomation";
+import { useDebouncedValue } from "~/state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -269,15 +271,50 @@ export function IssueAutomationPage() {
   const persistedScopeForConnector = activeConnector
     ? prefs.scopeByConnector[activeConnector.id]
     : undefined;
+  const [keyword, setKeyword] = useState("");
+  const issueKey = snapshot.supportsIssueKeyLookup
+    ? /^#?([1-9]\d*)$/.exec(keyword.trim())?.[1]
+    : undefined;
+  const settledKey = useDebouncedValue(issueKey, 300);
+  const lookup = useEnvironmentQuery(
+    activeTab === "issues" &&
+      environmentId &&
+      activeConnectorHealthy &&
+      issueKey &&
+      settledKey === issueKey
+      ? issueAutomationEnvironment.remoteIssues({
+          environmentId,
+          input: {
+            connectorId: activeConnector.id,
+            ...(activeConnector.instanceKey ? { instanceKey: activeConnector.instanceKey } : {}),
+            issueKey,
+          },
+        })
+      : null,
+  );
+  const foundIssue = lookup.data?.issues[0];
+  const locatedScopeId = sortedConnectorScopes.find(
+    (scope) => scope.id === foundIssue?.scopeId,
+  )?.id;
+  const connectorId = activeConnector?.id;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persist the product returned by ZenTao for subsequent browsing.
+  useEffect(() => {
+    if (!connectorId || !locatedScopeId || locatedScopeId === persistedScopeForConnector) return;
+    setPrefs((prev) => ({
+      ...prev,
+      scopeByConnector: { ...prev.scopeByConnector, [connectorId]: locatedScopeId },
+    }));
+  }, [connectorId, locatedScopeId, persistedScopeForConnector, setPrefs]);
   const effectiveScopeId =
-    persistedScopeForConnector &&
+    locatedScopeId ??
+    (persistedScopeForConnector &&
     sortedConnectorScopes.some((s) => s.id === persistedScopeForConnector)
       ? persistedScopeForConnector
-      : (sortedConnectorScopes[0]?.id ?? "");
+      : (sortedConnectorScopes[0]?.id ?? ""));
   const effectiveScopeName =
     sortedConnectorScopes.find((s) => s.id === effectiveScopeId)?.name ?? effectiveScopeId;
 
-  const browseType = prefs.browseType;
+  const browseType = issueKey ? "all" : prefs.browseType;
   const runFilter = prefs.runFilter;
   const analyticsRange = prefs.analyticsRange;
   const analyticsScopeMode = prefs.analyticsScopeMode;
@@ -286,7 +323,6 @@ export function IssueAutomationPage() {
     Math.min(MAX_INSPECTOR_WIDTH, prefs.inspectorWidth || DEFAULT_WORKBENCH_PREFS.inspectorWidth),
   );
 
-  const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
   const [runQuery, setRunQuery] = useState("");
   const [runProject, setRunProject] = useState<IssueAutomationHistoryInput["project"]>(undefined);
@@ -521,6 +557,8 @@ export function IssueAutomationPage() {
   const diagnosisOnly = resolvedTargets.actionMode === "diagnose_only";
   const catalog = useOfficialModelCatalog(environmentId, diagnosisOnly);
   const resolvedProjectId = resolvedTargets.projectId;
+  const listRepositoryPicker = useRef<HTMLButtonElement>(null);
+  const batchRepositoryPicker = useRef<HTMLButtonElement>(null);
   const resolvedModelSelection = resolvePersistedModelSelection({
     prefs,
     scopeKey: scopePrefKey,
@@ -545,6 +583,7 @@ export function IssueAutomationPage() {
   };
 
   const handleSelectConnector = (nextConnectorId: string) => {
+    if (issueKey) setKeyword("");
     setPrefs((prev) => ({
       ...prev,
       selectedConnectorId: nextConnectorId,
@@ -554,6 +593,7 @@ export function IssueAutomationPage() {
 
   const handleSelectScope = (nextScopeId: string) => {
     if (!activeConnector) return;
+    if (issueKey) setKeyword("");
     setPrefs((prev) => ({
       ...prev,
       selectedConnectorId: activeConnector.id,
@@ -571,17 +611,10 @@ export function IssueAutomationPage() {
   };
 
   const handleSelectProject = (nextProjectId: string) => {
+    if (!scopePrefKey) return;
     setPrefs((prev) => ({
       ...prev,
-      lastProjectId: nextProjectId,
-      ...(scopePrefKey
-        ? {
-            projectByScope: {
-              ...prev.projectByScope,
-              [scopePrefKey]: nextProjectId,
-            },
-          }
-        : {}),
+      projectByScope: { ...prev.projectByScope, [scopePrefKey]: nextProjectId },
     }));
   };
 
@@ -639,14 +672,21 @@ export function IssueAutomationPage() {
     setPrefs((prev) => ({ ...prev, analyticsScopeMode: nextMode }));
   };
 
-  const remoteIssuesQuery = useEnvironmentQuery<
+  const handleIssueSearch = (next: string) => {
+    if (next === keyword) return;
+    setKeyword(next);
+    clearIssueSelection();
+  };
+
+  const scopedIssuesQuery = useEnvironmentQuery<
     IssueAutomationListRemoteIssuesResult | IssueAutomationScanProfileIssuesResult,
     unknown
   >(
     environmentId !== null &&
       activeConnector !== null &&
       activeConnector.status !== "disconnected" &&
-      effectiveScopeId.length > 0
+      effectiveScopeId.length > 0 &&
+      !issueKey
       ? scannedProfile
         ? issueAutomationEnvironment.scanProfileIssues({
             environmentId,
@@ -669,8 +709,11 @@ export function IssueAutomationPage() {
       : null,
   );
 
-  const selectedIssueSummary =
-    remoteIssuesQuery.data?.issues.find((issue) => issue.key === selectedIssueKey) ?? null;
+  const remoteIssuesQuery = issueKey ? lookup : scopedIssuesQuery;
+  const loadingIssues =
+    remoteIssuesQuery.isPending || (issueKey !== settledKey && Boolean(issueKey));
+  const issues = issueKey && !locatedScopeId ? [] : (remoteIssuesQuery.data?.issues ?? []);
+  const selectedIssueSummary = issues.find((issue) => issue.key === selectedIssueKey) ?? null;
   const activeTask: IssueAutomationTask | null =
     selectedTaskId !== null
       ? (runTasks.find((t) => t.id === selectedTaskId) ??
@@ -726,7 +769,6 @@ export function IssueAutomationPage() {
   const [dispatching, setDispatching] = useState(false);
   const [writingBack, setWritingBack] = useState(false);
 
-  const issues = remoteIssuesQuery.data?.issues ?? [];
   const issuePage = remoteIssuesQuery.data;
   const hasNextIssuesPage =
     issuePage && ("hasNextPage" in issuePage ? issuePage.hasNextPage : issues.length >= 25);
@@ -839,6 +881,7 @@ export function IssueAutomationPage() {
     clearIssueSelection();
     setSelectedTaskId(null);
     setInspectorOpen(false);
+    setKeyword("");
     setScanSelection({ environmentId, profileId: profile.id });
     setPrefs((prev) => ({
       ...prev,
@@ -858,26 +901,37 @@ export function IssueAutomationPage() {
     setPrefs((prev) => ({ ...prev, inspectorWidth: nextWidth }));
   };
 
-  const handleDispatchIssues = async (keysToRun: ReadonlyArray<string>) => {
+  const handleDispatchIssues = async (
+    keysToRun: ReadonlyArray<string>,
+    picker: HTMLButtonElement | null,
+  ) => {
     if (!environmentId || !activeConnector || !effectiveScopeId || keysToRun.length === 0) return;
-    const chosenProjectId = (resolvedProjectId as ProjectId) || envProjects[0]?.id;
+    const chosenProjectId = envProjects.find((project) => project.id === resolvedProjectId)?.id;
+    if (!chosenProjectId) {
+      toastManager.add({
+        type: "error",
+        title: envProjects.length
+          ? gt`Link a repository to product ${{ product: effectiveScopeId }} first.`
+          : gt`Add a local repository first.`,
+      });
+      if (envProjects.length) picker?.click();
+      return;
+    }
     const chosenModel =
       resolvedModelSelection ??
       (diagnosisOnly ? null : matchedScopeProfile?.models.primaryModel) ??
       catalog.firstAvailableSelection ??
       null;
 
-    if (!chosenProjectId || !chosenModel) {
+    if (!chosenModel) {
       toastManager.add({
         type: "error",
-        title: gt`Missing repository or model`,
-        description: gt`Add at least one local project and an active model provider first.`,
+        title: gt`Select an AI model`,
       });
       return;
     }
 
-    const baseLinkedIds =
-      matchedScopeProfile?.repositories.linkedProjectIds ?? envProjects.map((p) => p.id);
+    const baseLinkedIds = matchedScopeProfile?.repositories.linkedProjectIds ?? [];
     const mergedLinkedIds = baseLinkedIds.includes(chosenProjectId)
       ? baseLinkedIds
       : [chosenProjectId, ...baseLinkedIds];
@@ -1135,6 +1189,23 @@ export function IssueAutomationPage() {
         inspectorTab={inspectorTab}
         onInspectorTabChange={(tab) => {
           if (tab === "trace" && activeTask) setSelectedTaskId(activeTask.id);
+          if (
+            tab === "detail" &&
+            activeTask &&
+            (activeTask.connectorId !== activeConnector?.id ||
+              activeTask.scopeId !== effectiveScopeId)
+          ) {
+            setScanSelection(null);
+            setPage(1);
+            setPrefs((prev) => ({
+              ...prev,
+              selectedConnectorId: activeTask.connectorId,
+              scopeByConnector: {
+                ...prev.scopeByConnector,
+                [activeTask.connectorId]: activeTask.scopeId,
+              },
+            }));
+          }
           setInspectorTab(tab);
         }}
         projects={envProjects}
@@ -1146,7 +1217,7 @@ export function IssueAutomationPage() {
         adhocMode={resolvedActionMode}
         onAdhocModeChange={handleSelectActionMode}
         dispatching={dispatching}
-        onDispatchIssue={(key) => void handleDispatchIssues([key])}
+        onDispatchIssue={(key, picker) => void handleDispatchIssues([key], picker)}
         onStartRepair={
           supportsRepair &&
           canStartRepair &&
@@ -1348,17 +1419,11 @@ export function IssueAutomationPage() {
                     <div className="min-w-32 max-w-64 flex-1">
                       <PullRequestSearchInput
                         value={keyword}
-                        busy={remoteIssuesQuery.isPending && keyword.trim().length > 0}
+                        busy={loadingIssues && keyword.trim().length > 0}
                         label={gt`Search issues`}
                         placeholder={gt`Search bug ID, title, or module…`}
-                        onChange={(next) => {
-                          setKeyword(next);
-                          setPage(1);
-                        }}
-                        onSubmit={(next) => {
-                          setKeyword(next);
-                          setPage(1);
-                        }}
+                        onChange={handleIssueSearch}
+                        onSubmit={handleIssueSearch}
                       />
                     </div>
                   )}
@@ -1409,6 +1474,7 @@ export function IssueAutomationPage() {
                   {scannedProfile === null && (
                     <Menu>
                       <MenuTrigger
+                        disabled={Boolean(issueKey)}
                         aria-label={gt`Filter issues`}
                         render={<Button variant="outline" />}
                       >
@@ -1444,25 +1510,27 @@ export function IssueAutomationPage() {
                     </Menu>
                   )}
 
-                  {envProjects.length > 0 ? (
-                    <SearchableProjectMenu
-                      projects={envProjects}
-                      value={resolvedProjectId}
-                      onChange={handleSelectProject}
-                      ariaLabel={gt`Default target repository`}
-                      size="default"
-                      triggerVariant="outline"
-                      leadingIcon={
-                        <FolderGit2Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                      }
-                      className={cn(
-                        "min-w-0",
-                        desktopInspectorVisible
+                  <SearchableProjectMenu
+                    triggerRef={listRepositoryPicker}
+                    placeholder={gt`No linked repository`}
+                    projects={envProjects}
+                    value={resolvedProjectId}
+                    onChange={handleSelectProject}
+                    ariaLabel={gt`Default target repository`}
+                    size="default"
+                    triggerVariant="outline"
+                    leadingIcon={
+                      <FolderGit2Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    }
+                    className={cn(
+                      "min-w-0",
+                      !resolvedProjectId
+                        ? "max-w-full"
+                        : desktopInspectorVisible
                           ? "hidden w-36 xl:inline-flex"
                           : "hidden w-44 lg:inline-flex",
-                      )}
-                    />
-                  ) : null}
+                    )}
+                  />
 
                   {environmentId && catalog.pickableEntries.length > 0 ? (
                     <OfficialModelPicker
@@ -1570,7 +1638,7 @@ export function IssueAutomationPage() {
               </div>
 
               <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-6">
-                {remoteIssuesQuery.isPending && issues.length === 0 ? (
+                {loadingIssues && issues.length === 0 ? (
                   <PullRequestListGhost rows={6} />
                 ) : remoteIssuesQuery.error !== null && issues.length === 0 ? (
                   <div className="pt-3">
@@ -1700,7 +1768,9 @@ export function IssueAutomationPage() {
                               size="xs"
                               variant="outline"
                               disabled={dispatching}
-                              onClick={() => void handleDispatchIssues([issue.key])}
+                              onClick={() =>
+                                void handleDispatchIssues([issue.key], listRepositoryPicker.current)
+                              }
                             >
                               <PlayIcon className="size-3" />
                               <T>Diagnose</T>
@@ -1737,6 +1807,8 @@ export function IssueAutomationPage() {
                       projects={envProjects}
                       value={resolvedProjectId}
                       onChange={handleSelectProject}
+                      triggerRef={batchRepositoryPicker}
+                      placeholder={gt`No linked repository`}
                       ariaLabel={gt`Batch target repository`}
                       size="compact"
                       className="w-36 min-w-0"
@@ -1786,7 +1858,9 @@ export function IssueAutomationPage() {
                     <Button
                       size="xs"
                       disabled={dispatching}
-                      onClick={() => void handleDispatchIssues(checkedIssueKeys)}
+                      onClick={() =>
+                        void handleDispatchIssues(checkedIssueKeys, batchRepositoryPicker.current)
+                      }
                     >
                       {dispatching ? <Spinner size="xs" /> : <PlayIcon className="size-3" />}
                       <T>Run batch</T>

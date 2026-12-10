@@ -37,7 +37,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type Ref, type ReactNode } from "react";
 
 import {
   OfficialModelPicker,
@@ -300,6 +300,8 @@ function ProjectFolderGroupHeader({
 }
 
 export function SearchableProjectMenu({
+  triggerRef,
+  placeholder,
   projects,
   value,
   onChange,
@@ -309,6 +311,8 @@ export function SearchableProjectMenu({
   leadingIcon,
   className,
 }: {
+  readonly triggerRef?: Ref<HTMLButtonElement>;
+  readonly placeholder?: string;
   readonly projects: ReadonlyArray<SelectableProjectOption>;
   readonly value: string;
   readonly onChange: (next: string) => void;
@@ -320,7 +324,8 @@ export function SearchableProjectMenu({
 }) {
   const gt = useGT();
   const [query, setQuery] = useState("");
-  const title = projects.find((p) => p.id === value)?.title ?? (value || gt`Select repository`);
+  const title =
+    projects.find((p) => p.id === value)?.title ?? (value || placeholder || gt`Select repository`);
   const {
     groups,
     collapsedSet,
@@ -335,6 +340,7 @@ export function SearchableProjectMenu({
     <Menu>
       {triggerVariant === "outline" ? (
         <MenuTrigger
+          ref={triggerRef}
           aria-label={ariaLabel}
           render={<Button variant="outline" className={cn("justify-between", className)} />}
         >
@@ -347,6 +353,7 @@ export function SearchableProjectMenu({
       ) : (
         <MenuTrigger
           aria-label={ariaLabel}
+          ref={triggerRef}
           render={<SelectButton size={size} className={className} />}
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">

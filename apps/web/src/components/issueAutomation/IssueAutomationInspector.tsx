@@ -202,7 +202,7 @@ export function IssueAutomationInspectorContent({
   readonly adhocMode: IssueAutomationActionMode;
   readonly onAdhocModeChange: (next: IssueAutomationActionMode) => void;
   readonly dispatching: boolean;
-  readonly onDispatchIssue: (issueKey: string) => void;
+  readonly onDispatchIssue: (issueKey: string, picker: HTMLButtonElement | null) => void;
   readonly onStartRepair?: (() => void) | undefined;
   readonly onConfirmRepair?: ((task: IssueAutomationTask) => void) | undefined;
   readonly canWriteBack: boolean;
@@ -248,9 +248,8 @@ export function IssueAutomationInspectorContent({
           ? "trace"
           : "detail";
 
-  const resolvedProjectId =
-    adhocProjectId || matchedProfile?.repositories.primaryProjectId || projects[0]?.id || "";
-  const selectedProject = projects.find((p) => p.id === resolvedProjectId) ?? projects[0] ?? null;
+  const repositoryPicker = useRef<HTMLButtonElement>(null);
+  const selectedProject = projects.find((p) => p.id === adhocProjectId);
   const cwd = selectedProject?.workspaceRoot ?? "";
 
   const resolvedModelSelection = adhocModelSelection ?? matchedProfile?.models.primaryModel ?? null;
@@ -587,7 +586,7 @@ export function IssueAutomationInspectorContent({
                         <Button
                           size="xs"
                           disabled={dispatching}
-                          onClick={() => onDispatchIssue(issueDetail.key)}
+                          onClick={() => onDispatchIssue(issueDetail.key, repositoryPicker.current)}
                         >
                           {dispatching ? <Spinner size="xs" /> : <PlayIcon className="size-3" />}
                           <T>Run diagnosis</T>
@@ -597,7 +596,9 @@ export function IssueAutomationInspectorContent({
                       <div className="grid grid-cols-1 gap-2 @min-[32rem]/issue-inspector:grid-cols-3">
                         <SearchableProjectMenu
                           projects={projects}
-                          value={resolvedProjectId}
+                          value={adhocProjectId}
+                          placeholder={gt`No linked repository`}
+                          triggerRef={repositoryPicker}
                           onChange={onAdhocProjectIdChange}
                           ariaLabel={gt`Target local repository`}
                           className="min-w-0"

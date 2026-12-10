@@ -93,6 +93,11 @@ export interface IssuePlatformPlugin {
     readonly pageSize: number;
   }) => Effect.Effect<PlatformIssuePage, IssueAutomationError>;
 
+  readonly findIssueByKey: (input: {
+    readonly credentials: PlatformCredentials;
+    readonly issueKey: string;
+  }) => Effect.Effect<PlatformIssueSummary | null, IssueAutomationError>;
+
   readonly getIssueDetail: (input: {
     readonly credentials: PlatformCredentials;
     readonly scopeId: string;

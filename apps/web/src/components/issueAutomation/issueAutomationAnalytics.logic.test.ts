@@ -325,7 +325,7 @@ describe("issueAutomationAnalytics.logic", () => {
       validProjectIds: ["proj-a", "proj-b"],
       validModelKeys: ["claude::sonnet"],
     });
-    expect(fallback.projectId).toBe("proj-a");
+    expect(fallback.projectId).toBe("");
     expect(fallback.modelKey).toBe("claude::sonnet");
     expect(formatCompactDuration(138_000)).toBe("2m 18s");
     expect(DEFAULT_WORKBENCH_PREFS.browseType).toBe("unresolved");

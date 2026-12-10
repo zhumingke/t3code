@@ -375,6 +375,15 @@ export function makeZenTaoPlatformPlugin(): IssuePlatformPlugin {
           pageSize,
         };
       }),
+    findIssueByKey: ({ credentials, issueKey }) =>
+      credentials.withClient("zentao.findIssueByKey", async (client) => {
+        const data = await callTool(client, "get_bug", { bugID: parseId(issueKey) });
+        const bug = record(data.bug);
+        const scopeId = text(bug.product);
+        return text(bug.id) === issueKey && scopeId
+          ? summarize(bug, data, scopeId, credentials.baseUrl)
+          : null;
+      }),
     getIssueDetail: ({ credentials, scopeId, issueKey }) =>
       credentials.withClient("zentao.getIssueDetail", async (client) => {
         const data = await callTool(client, "get_bug", { bugID: parseId(issueKey) });

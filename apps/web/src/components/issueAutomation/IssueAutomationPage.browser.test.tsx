@@ -295,14 +295,27 @@ async function mountWorkbench(stack: AsyncDisposableStack) {
     answerRpc(
       WS_METHODS.issueAutomationListRemoteIssues,
       (input: IssueAutomationListRemoteIssuesInput) => {
+        if ("issueKey" in input) {
+          const issues =
+            input.issueKey === "21051"
+              ? [{ ...matchingIssue, key: input.issueKey, displayKey: "#21051", scopeId: "80" }]
+              : [];
+          return Effect.succeed({ issues, total: issues.length, page: 1, pageSize: 1 });
+        }
         if (input.keyword !== "Pairing") {
           return Effect.succeed({ issues: [], total: 0, page: 1, pageSize: 25 });
         }
         scans.push(input);
         return Effect.succeed({
           issues: [
-            matchingIssue,
-            { ...matchingIssue, key: "313", title: "Pairing already confirmed", confirmed: true },
+            { ...matchingIssue, scopeId: input.scopeId },
+            {
+              ...matchingIssue,
+              scopeId: input.scopeId,
+              key: "313",
+              title: "Pairing already confirmed",
+              confirmed: true,
+            },
           ],
           total: 2,
           page: 1,
@@ -380,6 +393,52 @@ async function mountWorkbench(stack: AsyncDisposableStack) {
     writeBack,
   };
 }
+
+it("requires a product-specific repository before dispatching an unconfigured product", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { snapshot, setSnapshot, wearId, dispatch } = await mountWorkbench(stack);
+  const repository = page.getByRole("button", { name: "Default target repository" });
+  await repository.click();
+  await page.getByRole("menuitemradio", { name: "Wear", exact: true }).click();
+  setSnapshot({
+    ...snapshot,
+    supportsIssueKeyLookup: true,
+    connectors: snapshot.connectors.map((connector) => ({
+      ...connector,
+      scopes: [...connector.scopes, { id: "80", name: "Another product" }],
+    })),
+  });
+  const product = page.getByRole("button", { name: "Select ZenTao product" });
+  await product.click();
+  await page.getByRole("menuitemradio", { name: /Mobile app/ }).click();
+  await expect.element(repository).toHaveTextContent("Wear");
+  const search = page.getByRole("searchbox", { name: "Search issues" });
+  await search.fill("#21051");
+  await expect.element(product).toHaveTextContent("#80 · Another product");
+  await expect.element(repository).toHaveTextContent("No linked repository");
+  await expect.element(page.getByText("#21051", { exact: true })).toBeVisible();
+  const diagnose = page.getByRole("button", { name: "Diagnose", exact: true }).first();
+  await diagnose.click();
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Wear", exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByText("Link a repository to product 80 first.")).toBeVisible();
+  expect(dispatch).not.toHaveBeenCalled();
+  await page.getByRole("menuitemradio", { name: "Wear", exact: true }).click();
+  await expect.element(repository).toHaveTextContent("Wear");
+  expect(dispatch).not.toHaveBeenCalled();
+  dispatch.mockImplementationOnce(() => Effect.succeed({ tasks: [] }));
+  await diagnose.click();
+  await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+  expect(dispatch.mock.calls[0]?.[0]).toMatchObject({
+    scopeId: "80",
+    overrideRepositories: {
+      primaryProjectId: wearId,
+      linkedProjectIds: [wearId],
+      moduleMappings: [],
+    },
+  });
+});
 
 it("pauses a rule when its bound product is inaccessible", async () => {
   await using stack = new AsyncDisposableStack();

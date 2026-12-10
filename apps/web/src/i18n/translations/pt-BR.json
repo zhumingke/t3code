@@ -23745,7 +23745,6 @@
   "bb59581503d9000b": "Fetching context",
   "f6518b64ecf49f27": "Opened by",
   "a5cae848b9cc5a76": "Search products",
-  "53a33dc7d8d2cea6": "Missing repository or model",
   "095d1975a95deaf8": "Se o modelo principal falhar",
   "7d20d152be9b00b0": "MRs",
   "f25b856b75184953": "Reviewer Models",
@@ -23888,7 +23887,6 @@
   "6002d6cf4c3a5cd2": "high-sev",
   "7f429ae8f0cc11d2": "Run batch",
   "9e0e71048f2e77ca": "Arquivados",
-  "4f9a5aab2d86bb7e": "Add at least one local project and an active model provider first.",
   "0c3cacdab961f284": "Submits verdict (Approve / Request Changes / Comment) + inline notes.",
   "14fa1c2730a3919f": "Edit unattended rule",
   "aba64ec7619771a3": "No review telemetry in selected time window",
@@ -24220,5 +24218,9 @@
   "4fc83d1c1f8d08dc": "Default folder",
   "0a371bc18e0e00ad": "Choose collection icon",
   "4bfe97b60b5af098": "Collection icon",
-  "e3807efeed689895": "Choose collection icon"
+  "e3807efeed689895": "Choose collection icon",
+  "c5c94c6cb8d605d4": "Nenhum repositório vinculado",
+  "724529da875db379": ["Primeiro, vincule um repositório ao produto ", ["product"], "."],
+  "a3ba6c328136aa73": "Primeiro, adicione um repositório local.",
+  "3ee057b51229dd19": "Selecionar um modelo de IA"
 }
